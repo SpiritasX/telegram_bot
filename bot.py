@@ -11,8 +11,7 @@ from telegram.ext import (
 DATA_FILES = {
     "admins": "admins.json",
     "students": "students.json",
-    "topics": "topics.json",
-    "user_votes": "user_votes.json"
+    "topics": "topics.json"
 }
 
 def load_data(file, default):
@@ -23,13 +22,12 @@ def load_data(file, default):
 
 def save_data(file, data):
     with open(file, "w") as f:
-        json.dump(data, f)
+        json.dump(data, f, indent=4)
 
 superadmin = int(os.getenv("TELEGRAM_ADMIN_ID"))
 admins = load_data(DATA_FILES["admins"], [superadmin])
 students = load_data(DATA_FILES["students"], list(admins))
 topics = load_data(DATA_FILES["topics"], {})
-user_votes = load_data(DATA_FILES["user_votes"], {})
 
 def is_student(user_id):
     return user_id in students
@@ -130,26 +128,28 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     await update.message.reply_text(f"Welcome! Here are your available commands:\n{command_list}")
 
-
 async def add_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.message.from_user.id
     if not is_student(user_id):
         return
     
-    if user_id not in user_votes:
-        user_votes[user_id] = {}
-    if len(user_votes[user_id]) >= 2:
+    if len([t for t in topics if user_id in topics[t]]) >= 2:
         await update.message.reply_text("You can only add up to 2 topics.")
         return
     
+    if len(context.args) == 0:
+        await update.message.reply_text("Usage: /addtopic <topic>")
+        return
+
     topic = " ".join(context.args)
     if topic in topics:
         await update.message.reply_text("This topic already exists!")
     else:
-        topics[topic] = 0
-        user_votes[user_id][topic] = False
+        topics[topic] = {
+            "author": user_id,
+            "voters": []
+        }
         save_data(DATA_FILES["topics"], topics)
-        save_data(DATA_FILES["user_votes"], user_votes)
         await update.message.reply_text(f"Topic '{topic}' added!")
 
 async def vote(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -163,34 +163,26 @@ async def vote(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("No topics available yet!")
         return
 
-    keyboard = [[InlineKeyboardButton(f"{topic} ({votes} votes)", callback_data=topic)] for topic, votes in topics.items()]
+    keyboard = [[InlineKeyboardButton(f"{topic} ({len(data["voters"])} votes)", callback_data=topic)] for topic, data in topics.items()]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
     await update.message.reply_text("Vote for a topic:", reply_markup=reply_markup)
 
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = update.message.from_user.id
-
-    if not is_student(user_id):
-        await update.message.reply_text("Dođi na fakultet i pitaj redare kako da koristiš bota.")
-        return
-    
     query = update.callback_query
+    user_id = query.from_user.id
     topic = query.data
 
     if topic not in topics:
         await query.answer("Invalid topic!")
         return
 
-    if user_id not in user_votes:
-        user_votes[user_id] = {}
-
-    if user_votes[user_id].get(topic, False):
+    if user_id in topics[topic]["voters"]:
         await query.answer("You have already voted for this topic!")
     else:
-        topics[topic] += 1
-        user_votes[user_id][topic] = True
-        await query.edit_message_text(text=f"Voted for '{topic}'! ({topics[topic]} votes)")
+        topics[topic]["voters"].append(user_id)
+        save_data(DATA_FILES["topics"], topics)
+        await query.edit_message_text(text=f"Voted for '{topic}'! ({len(topics[topic]["voters"])} votes)")
 
 async def leaderboard(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.message.from_user.id
@@ -203,19 +195,17 @@ async def leaderboard(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("No topics have been added yet!")
         return
 
-    sorted_topics = sorted(topics.items(), key=lambda x: x[1], reverse=True)
-    leaderboard_text = "\n".join([f"{topic}: {votes} votes" for topic, votes in sorted_topics])
+    sorted_topics = sorted(topics.items(), key=lambda x: len(x[1]["voters"]), reverse=True)
+    leaderboard_text = "\n".join([f"{topic}: {len(data["voters"])} votes" for topic, data in sorted_topics])
 
     await update.message.reply_text(f"📊 **Leaderboard:**\n{leaderboard_text}")
 
-async def clear_topics():
+async def clear_topics(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.message.from_user.id
     if not is_superadmin(user_id):
         return
     topics.clear()
-    user_votes.clear()
     save_data(DATA_FILES["topics"], topics)
-    save_data(DATA_FILES["user_votes"], user_votes)
 
 def main():
     application = ApplicationBuilder().token(os.getenv("BOT_TOKEN")).build()
