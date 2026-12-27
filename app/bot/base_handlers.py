@@ -23,14 +23,20 @@ class BaseHandlers:
 
         commands = [
             "/start - Prikaži ovu poruku",
-            "/addtopic - Predloži novu temu",
-            "/leaderboard - Prikaži rang listu tema i glasaj",
-            "/topicinfo <naslov> - Prikaži detalje o temi",
+            "/register - Registruj se",
         ]
-        
+
+        if self.user_service.is_student(user_id):
+            commands.extend([
+                "/addtopic - Predloži novu temu",
+                "/leaderboard - Prikaži rang listu tema i glasaj",
+                "/topicinfo <naslov> - Prikaži detalje o temi",
+            ])
+
         if self.user_service.is_admin(user_id):
             commands.extend([
-                "/addstudent <user_id> - Autorizuj studenta",
+                "/addstudent <index> <kod> - Autorizuj studenta",
+                "/removestudent <index> - Ukloni studenta",
             ])
             
         if self.user_service.is_superadmin(user_id):
@@ -42,3 +48,8 @@ class BaseHandlers:
 
         message = "Dobrodošli! Dostupne komande:\n" + "\n".join(commands)
         await update.message.reply_text(message)
+
+    async def register(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        user_id = update.effective_user.id
+        result = self.user_service.generate_registration_code(user_id)
+        await update.message.reply_text(result)

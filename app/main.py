@@ -51,8 +51,10 @@ def main():
     app = ApplicationBuilder().token(BOT_TOKEN).build()
 
     app.add_handler(CommandHandler("start", base_handlers.start))
+    app.add_handler(CommandHandler("register", base_handlers.register))
     app.add_handler(CommandHandler("addadmin", user_handlers.add_admin))
     app.add_handler(CommandHandler("addstudent", user_handlers.add_student))
+    app.add_handler(CommandHandler("removestudent", user_handlers.remove_student))
     app.add_handler(CommandHandler("removeuser", user_handlers.remove_user))
     add_topic_conv = ConversationHandler(
         entry_points=[CommandHandler("addtopic", topic_handlers.add_topic)],

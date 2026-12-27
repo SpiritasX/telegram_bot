@@ -21,5 +21,15 @@ def init_db():
         # Initialize last_updated_at with created_at for existing records
         conn.execute("UPDATE topics SET last_updated_at = created_at WHERE last_updated_at IS NULL")
 
+    # Migrations for users table
+    cursor = conn.execute("PRAGMA table_info(users)")
+    user_columns = [row["name"] for row in cursor.fetchall()]
+
+    if "student_id" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN student_id TEXT")
+    
+    if "added_by" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN added_by INTEGER")
+
     conn.commit()
     conn.close()
